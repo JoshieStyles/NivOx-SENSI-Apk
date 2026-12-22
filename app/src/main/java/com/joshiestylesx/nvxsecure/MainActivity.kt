@@ -51,9 +51,12 @@ class MainActivity : AppCompatActivity() {
         webView = WebView(this)
 
         refresh.addView(
-            webView,
-            SwipeRefreshLayout.LayoutParams(-1, -1)
-        )
+    webView,
+    android.view.ViewGroup.LayoutParams(
+        android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+        android.view.ViewGroup.LayoutParams.MATCH_PARENT
+    )
+)
 
         setContentView(refresh)
 
