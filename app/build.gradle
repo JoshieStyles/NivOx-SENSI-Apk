@@ -1,11 +1,10 @@
+
 plugins {
     id 'com.android.application'
     id 'org.jetbrains.kotlin.android'
 }
 
-android { buildFeatures {
-    buildConfig true
-}
+android {
     namespace 'com.joshiestylesx.nvxsecure'
     compileSdk 35
 
@@ -15,12 +14,20 @@ android { buildFeatures {
         targetSdk 35
         versionCode 1
         versionName '1.0'
+
+        buildConfigField "String", "START_URL", '"https://joshiestylesx-1.onrender.com"'
+        buildConfigField "String", "EXPECTED_CERT_SHA256", '""'
+    }
+
+    buildFeatures {
+        buildConfig true
     }
 
     buildTypes {
         debug {
             minifyEnabled false
         }
+
         release {
             minifyEnabled true
             shrinkResources true
@@ -32,10 +39,12 @@ android { buildFeatures {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
     }
+
     kotlinOptions {
         jvmTarget = '17'
     }
 }
+
 dependencies {
     implementation 'androidx.appcompat:appcompat:1.7.0'
     implementation 'androidx.swiperefreshlayout:swiperefreshlayout:1.1.0'
