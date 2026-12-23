@@ -8,6 +8,7 @@ import android.content.pm.PackageManager
 import android.graphics.Color
 import android.os.Bundle
 import android.os.Debug
+import android.view.Gravity
 import android.view.WindowManager
 import android.webkit.CookieManager
 import android.webkit.SslErrorHandler
@@ -29,6 +30,8 @@ class MainActivity : AppCompatActivity() {
 
     private val trustedHost = "joshiestylesx-1.onrender.com"
 
+    private var securityBlocked = false
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
@@ -39,7 +42,7 @@ class MainActivity : AppCompatActivity() {
         )
 
         if (!integrityChecksPass()) {
-            showBlockedScreen()
+            blockApp()
             return
         }
 
@@ -51,12 +54,12 @@ class MainActivity : AppCompatActivity() {
         webView = WebView(this)
 
         refresh.addView(
-    webView,
-    android.view.ViewGroup.LayoutParams(
-        android.view.ViewGroup.LayoutParams.MATCH_PARENT,
-        android.view.ViewGroup.LayoutParams.MATCH_PARENT
-    )
-)
+            webView,
+            android.view.ViewGroup.LayoutParams(
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT
+            )
+        )
 
         setContentView(refresh)
 
@@ -71,71 +74,120 @@ class MainActivity : AppCompatActivity() {
 
     private fun integrityChecksPass(): Boolean {
 
+        // Development builds are allowed to run without release checks.
         if (BuildConfig.DEBUG) return true
 
-        if (Debug.isDebuggerConnected() ||
+        // Reject attached or waiting debuggers.
+        if (
+            Debug.isDebuggerConnected() ||
             Debug.waitingForDebugger()
         ) return false
 
+        // Release application must not be debuggable.
         if (
             applicationInfo.flags and
             ApplicationInfo.FLAG_DEBUGGABLE != 0
         ) return false
 
+        // A missing fingerprint must fail closed.
         val expected = BuildConfig.EXPECTED_CERT_SHA256
+            .replace(":", "")
+            .trim()
 
-        if (expected.isNotBlank()) {
+        if (
+            expected.isBlank() ||
+            !expected.matches(Regex("[A-Fa-f0-9]{64}"))
+        ) return false
 
-            val actual = try {
+        val actual = try {
 
-                val packageInfo =
-                    if (android.os.Build.VERSION.SDK_INT >= 28) {
+            val packageInfo =
+                if (android.os.Build.VERSION.SDK_INT >= 28) {
 
-                        packageManager.getPackageInfo(
-                            packageName,
-                            PackageManager.GET_SIGNING_CERTIFICATES
-                        )
+                    packageManager.getPackageInfo(
+                        packageName,
+                        PackageManager.GET_SIGNING_CERTIFICATES
+                    )
 
-                    } else {
+                } else {
 
-                        @Suppress("DEPRECATION")
-                        packageManager.getPackageInfo(
-                            packageName,
-                            PackageManager.GET_SIGNATURES
-                        )
-                    }
+                    @Suppress("DEPRECATION")
+                    packageManager.getPackageInfo(
+                        packageName,
+                        PackageManager.GET_SIGNATURES
+                    )
+                }
 
-                val signatures =
-                    if (android.os.Build.VERSION.SDK_INT >= 28) {
+            val signatures =
+                if (android.os.Build.VERSION.SDK_INT >= 28) {
 
-                        packageInfo.signingInfo?.apkContentsSigners
+                    packageInfo.signingInfo?.apkContentsSigners
 
-                    } else {
+                } else {
 
-                        @Suppress("DEPRECATION")
-                        packageInfo.signatures
-                    }
+                    @Suppress("DEPRECATION")
+                    packageInfo.signatures
+                }
 
-                val certBytes =
-                    signatures?.firstOrNull()?.toByteArray()
-                        ?: return false
+            val certBytes =
+                signatures?.firstOrNull()?.toByteArray()
+                    ?: return false
 
-                MessageDigest.getInstance("SHA-256")
-                    .digest(certBytes)
-                    .joinToString("") {
-                        "%02X".format(it)
-                    }
+            MessageDigest.getInstance("SHA-256")
+                .digest(certBytes)
+                .joinToString("") {
+                    "%02X".format(it)
+                }
 
-            } catch (_: Exception) {
-                return false
-            }
-
-            if (!actual.equals(expected, ignoreCase = true)) {
-                return false
-            }
+        } catch (_: Exception) {
+            return false
         }
 
-        return true
+        return actual.equals(expected, ignoreCase = true)
+    }
+
+    override fun onResume() {
+        super.onResume()
+
+        if (
+            !securityBlocked &&
+            !integrityChecksPass()
+        ) {
+            blockApp()
+        }
+    }
+
+    private fun blockApp() {
+
+        if (securityBlocked) return
+
+        securityBlocked = true
+
+        if (::webView.isInitialized) {
+            webView.stopLoading()
+            webView.destroy()
+        }
+
+        val message = TextView(this).apply {
+            text = "NVX SECURITY CHECK FAILED\n\n" +
+                "This application could not verify its integrity.\n\n" +
+                "Install the original secured version."
+
+            setTextColor(Color.WHITE)
+            textSize = 17f
+            gravity = Gravity.CENTER
+            setPadding(32, 32, 32, 32)
+            setBackgroundColor(Color.rgb(7, 17, 31))
+        }
+
+        setContentView(
+            FrameLayout(this).apply {
+                addView(
+                    message,
+                    FrameLayout.LayoutParams(-1, -1)
+                )
+            }
+        )
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -163,6 +215,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         CookieManager.getInstance().setAcceptCookie(true)
+
         CookieManager.getInstance()
             .setAcceptThirdPartyCookies(webView, false)
 
@@ -210,7 +263,9 @@ class MainActivity : AppCompatActivity() {
                 view: WebView,
                 url: String
             ) {
-                refresh.isRefreshing = false
+                if (::refresh.isInitialized) {
+                    refresh.isRefreshing = false
+                }
             }
 
             override fun onReceivedError(
@@ -218,32 +273,14 @@ class MainActivity : AppCompatActivity() {
                 request: WebResourceRequest,
                 error: android.webkit.WebResourceError
             ) {
-                if (request.isForMainFrame) {
+                if (
+                    request.isForMainFrame &&
+                    ::refresh.isInitialized
+                ) {
                     refresh.isRefreshing = false
                 }
             }
         }
-    }
-
-    private fun showBlockedScreen() {
-
-        val message = TextView(this).apply {
-            text = "NVX security check failed.\n\nThis build cannot be trusted. Install the original secured build."
-            setTextColor(Color.WHITE)
-            textSize = 17f
-            gravity = android.view.Gravity.CENTER
-            setPadding(32, 32, 32, 32)
-            setBackgroundColor(Color.rgb(7, 17, 31))
-        }
-
-        setContentView(
-            FrameLayout(this).apply {
-                addView(
-                    message,
-                    FrameLayout.LayoutParams(-1, -1)
-                )
-            }
-        )
     }
 
     @Deprecated("Deprecated in Android")
@@ -251,11 +288,20 @@ class MainActivity : AppCompatActivity() {
 
         if (
             ::webView.isInitialized &&
+            !securityBlocked &&
             webView.canGoBack()
         ) {
             webView.goBack()
         } else {
             super.onBackPressed()
         }
+    }
+
+    override fun onDestroy() {
+        if (::webView.isInitialized) {
+            webView.stopLoading()
+            webView.destroy()
+        }
+        super.onDestroy()
     }
 }
