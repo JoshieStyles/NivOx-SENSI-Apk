@@ -16,7 +16,7 @@ android {
         versionName '1.0'
 
         buildConfigField "String", "START_URL", '"https://joshiestylesx-1.onrender.com"'
-        buildConfigField "String", "EXPECTED_CERT_SHA256", '""'
+        buildConfigField "String", "EXPECTED_CERT_SHA256", '"0603F36BC27AC9B3B0F6624BA8F9DBECE9E14C93D8826DE0AB2601060095BDA4"'
     }
 
     buildFeatures {
