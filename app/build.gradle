@@ -14,22 +14,31 @@ android {
         targetSdk 35
         versionCode 1
         versionName '1.0'
+
+        buildConfigField "String", "START_URL", '"https://joshiestylesx-1.onrender.com"'
+        buildConfigField "String", "EXPECTED_CERT_SHA256", '""'
     }
 
     buildFeatures {
         buildConfig true
     }
 
-    defaultConfig {
-        buildConfigField "String", "START_URL", '"https://joshiestylesx-1.onrender.com"'
-        buildConfigField "String", "EXPECTED_CERT_SHA256", '""'
+    signingConfigs {
+        release {
+            storeFile file(System.getenv("NVX_KEYSTORE_FILE"))
+            storePassword System.getenv("ANDROID_KEYSTORE_PASSWORD")
+            keyAlias System.getenv("ANDROID_KEY_ALIAS")
+            keyPassword System.getenv("ANDROID_KEY_PASSWORD")
+        }
     }
 
     buildTypes {
         debug {
             minifyEnabled false
         }
+
         release {
+            signingConfig signingConfigs.release
             minifyEnabled true
             shrinkResources true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
