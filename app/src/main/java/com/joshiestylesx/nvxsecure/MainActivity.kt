@@ -64,12 +64,25 @@ class MainActivity : AppCompatActivity() {
         setContentView(refresh)
 
         configureWebView()
-
         refresh.setOnRefreshListener {
             webView.reload()
         }
 
-        webView.loadUrl(BuildConfig.START_URL)
+        // Enrollment runs off the UI thread. Protected API calls are unavailable until
+        // the server has verified this installation's hardware-backed signing key.
+        Thread {
+            try {
+                val deviceId = AttestationBridge.enroll(applicationContext)
+                runOnUiThread {
+                    if (!isFinishing && !securityBlocked) {
+                        webView.addJavascriptInterface(AttestationBridge(deviceId), "NVXDeviceAuth")
+                        webView.loadUrl(BuildConfig.START_URL)
+                    }
+                }
+            } catch (e: Exception) {
+                runOnUiThread { blockApp("DEVICE VERIFICATION FAILED\n\n${e.message ?: "This device could not be verified."}") }
+            }
+        }.start()
     }
 
     private fun integrityChecksPass(): Boolean {
@@ -157,7 +170,7 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun blockApp() {
+    private fun blockApp(messageText: String = "NVX SECURITY CHECK FAILED\n\nThis application could not verify its integrity.\n\nInstall the original secured version.") {
 
         if (securityBlocked) return
 
@@ -169,9 +182,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         val message = TextView(this).apply {
-            text = "NVX SECURITY CHECK FAILED\n\n" +
-                "This application could not verify its integrity.\n\n" +
-                "Install the original secured version."
+            text = messageText
 
             setTextColor(Color.WHITE)
             textSize = 17f
