@@ -28,7 +28,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var webView: WebView
     private lateinit var refresh: SwipeRefreshLayout
 
-    private val trustedHost = "joshiestylesx-1.onrender.com"
+    private val trustedHost = "https://joshiestylesx-is4l.onrender.com"
 
     private var securityBlocked = false
 
