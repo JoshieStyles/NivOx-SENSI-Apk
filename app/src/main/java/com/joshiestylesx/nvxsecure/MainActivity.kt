@@ -28,7 +28,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var webView: WebView
     private lateinit var refresh: SwipeRefreshLayout
 
-    private val trustedHost = "https://joshiestylesx-is4l.onrender.com"
+    private val trustedHost = android.net.Uri.parse(BuildConfig.START_URL).host ?: error("Invalid backend URL")
 
     private var securityBlocked = false
 

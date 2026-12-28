@@ -38,7 +38,7 @@ class AttestationBridge(private val deviceId: String, private val alias: String 
     } catch (e: Exception) { JSONObject().put("ok", false).put("error", e.message ?: "Signing failed").toString() }
 
     companion object {
-        private const val BASE = "https://joshiestylesx-is4l.onrender.com"
+        private val BASE = BuildConfig.START_URL.trimEnd('/')
         private const val ALIAS = "nvx_attestation_key"
 
         fun enroll(context: Context): String {
@@ -50,7 +50,10 @@ class AttestationBridge(private val deviceId: String, private val alias: String 
                 prefs.edit().clear().apply()
             }
             val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
-            require(!ks.containsAlias(ALIAS)) { "An unregistered NVX key already exists. Reinstall the official app to enroll this device." }
+            // A previous enrollment may have generated a key but failed before the
+            // server registered it. Such a key has no device record and cannot be
+            // reused with a fresh attestation challenge, so safely replace it.
+            if (ks.containsAlias(ALIAS)) ks.deleteEntry(ALIAS)
             val challengeJson = request("/api/device/challenge", "POST", "{}")
             val challengeId = challengeJson.getString("challengeId")
             val challenge = Base64.decode(challengeJson.getString("challenge"), Base64.DEFAULT)
@@ -77,9 +80,15 @@ class AttestationBridge(private val deviceId: String, private val alias: String 
             c.doOutput = true; c.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
             val code = c.responseCode
             val stream = if (code in 200..299) c.inputStream else c.errorStream
+            val contentType = c.contentType ?: ""
             val text = stream.bufferedReader().use { it.readText() }
             c.disconnect()
-            val json = JSONObject(text)
+            if (!contentType.contains("application/json", ignoreCase = true) || !text.trimStart().startsWith("{")) {
+                error("Backend returned a non-JSON response (HTTP $code). Check the configured Render backend URL and /api/device route.")
+            }
+            val json = try { JSONObject(text) } catch (_: Exception) {
+                error("Backend returned invalid JSON (HTTP $code).")
+            }
             if (code !in 200..299) error(json.optString("error", "Device enrollment failed ($code)"))
             return json
         }
