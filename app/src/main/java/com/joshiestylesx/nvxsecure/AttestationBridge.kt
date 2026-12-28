@@ -38,7 +38,7 @@ class AttestationBridge(private val deviceId: String, private val alias: String 
     } catch (e: Exception) { JSONObject().put("ok", false).put("error", e.message ?: "Signing failed").toString() }
 
     companion object {
-        private const val BASE = "https://joshiestylesx-1.onrender.com"
+        private const val BASE = "https://joshiestylesx-is4l.onrender.com"
         private const val ALIAS = "nvx_attestation_key"
 
         fun enroll(context: Context): String {
