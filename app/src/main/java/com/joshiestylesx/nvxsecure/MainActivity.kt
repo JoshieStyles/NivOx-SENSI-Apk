@@ -21,6 +21,9 @@ import android.widget.FrameLayout
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
+import org.json.JSONObject
 import java.security.MessageDigest
 
 class MainActivity : AppCompatActivity() {
@@ -75,7 +78,10 @@ class MainActivity : AppCompatActivity() {
                 val deviceId = AttestationBridge.enroll(applicationContext)
                 runOnUiThread {
                     if (!isFinishing && !securityBlocked) {
-                        webView.addJavascriptInterface(AttestationBridge(deviceId), "NVXDeviceAuth")
+                        if (!installOriginRestrictedBridge(AttestationBridge(deviceId))) {
+                            blockApp("DEVICE VERIFICATION FAILED\n\nThis Android WebView does not support the required secure message bridge. Update Android System WebView and try again.")
+                            return@runOnUiThread
+                        }
                         webView.loadUrl(BuildConfig.START_URL)
                     }
                 }
@@ -83,6 +89,39 @@ class MainActivity : AppCompatActivity() {
                 runOnUiThread { blockApp("DEVICE VERIFICATION FAILED\n\n${e.message ?: "This device could not be verified."}") }
             }
         }.start()
+    }
+
+    private fun installOriginRestrictedBridge(bridge: AttestationBridge): Boolean {
+        if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) return false
+        val trustedOrigin = "https://$trustedHost"
+        return try {
+            WebViewCompat.addWebMessageListener(
+                webView,
+                "NVXDeviceAuth",
+                setOf(trustedOrigin)
+            ) { _, message, sourceOrigin, isMainFrame, replyProxy ->
+                try {
+                    if (!isMainFrame || sourceOrigin.scheme != "https" || sourceOrigin.host != trustedHost ||
+                        (sourceOrigin.port != -1 && sourceOrigin.port != 443)) {
+                        replyProxy.postMessage(JSONObject().put("ok", false).put("error", "Untrusted frame or origin").toString())
+                    } else {
+                        val request = JSONObject(message.data ?: "{}")
+                        val requestId = request.optString("requestId")
+                        val method = request.optString("method")
+                        val path = request.optString("path")
+                        val body = request.optString("body")
+                        val proof = JSONObject(bridge.signRequest(method, path, body))
+                        proof.put("requestId", requestId)
+                        replyProxy.postMessage(proof.toString())
+                    }
+                } catch (e: Exception) {
+                    replyProxy.postMessage(JSONObject().put("ok", false).put("error", "Device signing request rejected").toString())
+                }
+            }
+            true
+        } catch (_: Exception) {
+            false
+        }
     }
 
     private fun integrityChecksPass(): Boolean {

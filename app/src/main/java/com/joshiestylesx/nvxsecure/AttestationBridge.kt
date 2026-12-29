@@ -5,7 +5,6 @@ import android.os.Build
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
-import android.webkit.JavascriptInterface
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
@@ -18,7 +17,6 @@ import java.util.UUID
 import java.security.spec.ECGenParameterSpec
 
 class AttestationBridge(private val deviceId: String, private val alias: String = "nvx_attestation_key") {
-    @JavascriptInterface
     fun signRequest(method: String, path: String, body: String): String = try {
         require(method == "POST")
         require(path in setOf("/api/activate", "/api/sensitivity/generate", "/api/sensitivity/drill", "/api/sensitivity/scores", "/api/sensitivity/calibrate"))
